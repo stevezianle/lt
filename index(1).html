@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <title>梦想大陆服务器论坛</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <style>
+    body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif;background:#0d1117;color:#c9d1d9;margin:0;padding:0}
+    header{background:#161b22;padding:1rem;display:flex;align-items:center;justify-content:space-between}
+    h1{margin:0;font-size:1.25rem}
+    #loginBtn{background:#238636;border:0;color:#fff;padding:.5rem 1rem;border-radius:6px;cursor:pointer}
+    #loginBtn:hover{background:#2ea043}
+    main{max-width:800px;margin:2rem auto;padding:0 1rem}
+    #postForm{display:flex;flex-direction:column;gap:.5rem}
+    input,textarea{background:#161b22;border:1px solid #30363d;color:#c9d1d9;padding:.5rem;border-radius:6px}
+    textarea{resize:vertical;min-height:120px}
+    button[type=submit]{align-self:flex-start;background:#238636;border:0;color:#fff;padding:.5rem 1rem;border-radius:6px;cursor:pointer}
+    .post{background:#161b22;border:1px solid #30363d;border-radius:6px;padding:1rem;margin-bottom:1rem}
+    .post h3{margin:.25rem 0;font-size:1rem}
+    .post small{color:#8b949e}
+  </style>
+</head>
+<body>
+<header>
+  <h1>梦想大陆服务器论坛</h1>
+  <button id="loginBtn" onclick="login()">Login with GitHub</button>
+</header>
+
+<main>
+  <form id="postForm" onsubmit="submitPost(event)">
+    <input id="title" placeholder="帖子标题" required>
+    <textarea id="body" placeholder="帖子内容（Markdown 支持）" required></textarea>
+    <button type="submit">发布帖子</button>
+  </form>
+
+  <hr>
+  <h2>最新帖子</h2>
+  <div id="posts">加载中...</div>
+</main>
+
+<script>
+/* ==========  配置  ========== */
+const OWNER = '你的GitHub用户名'; // ← 改这里
+const REPO  = 'my-creeper-forum';  // ← 仓库名
+const API   = `https://api.github.com/repos/${OWNER}/${REPO}/issues`;
+let token   = localStorage.getItem('gh_token');
+/* ============================ */
+
+/* 登录 */
+function login() {
+  const clientId = 'Iv1.8e6b2c3d4e5f6g7h'; // 公共测试 Client
+  const scope = 'repo';
+  window.location = `https://github.com/login/oauth/authorize?client_id=${clientId}&scope=${scope}`;
+}
+
+/* 从 URL 拿 code 换 token */
+window.onload = async () => {
+  const url = new URLSearchParams(location.search);
+  if (url.has('code')) {
+    const res = await fetch('https://creeper-oauth.glitch.me/token', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ code: url.get('code') })
+    });
+    const data = await res.json();
+    token = data.access_token;
+    localStorage.setItem('gh_token', token);
+    history.replaceState({}, '', location.pathname);
+  }
+  if (token) document.getElementById('loginBtn').textContent = '已登录';
+  loadPosts();
+};
+
+/* 发帖子 */
+async function submitPost(e) {
+  e.preventDefault();
+  if (!token) return alert('请先登录');
+  const title = document.getElementById('title').value;
+  const body  = document.getElementById('body').value;
+  await fetch(API, {
+    method: 'POST',
+    headers: {
+      'Authorization': `token ${token}`,
+      'Content-Type': 'application/json'
+    },
+    body: JSON.stringify({ title, body })
+  });
+  e.target.reset();
+  loadPosts();
+}
+
+/* 拉帖子 */
+async function loadPosts() {
+  const res = await fetch(API + '?sort=created&direction=desc&per_page=20');
+  const list = await res.json();
+  const html = list.map(p => `
+    <div class="post">
+      <h3><a href="${p.html_url}" target="_blank">${p.title}</a></h3>
+      <small>@${p.user.login} · ${new Date(p.created_at).toLocaleString()}</small>
+      <div>${p.body.slice(0, 200)}...</div>
+    </div>`).join('');
+  document.getElementById('posts').innerHTML = html;
+}
+</script>
+</body>
+</html>
